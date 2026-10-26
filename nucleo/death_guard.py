@@ -6,9 +6,6 @@ class DeathGuard:
 
     @staticmethod
     def validar_cronologia(data_nascimento: Optional[datetime], data_obito: Optional[datetime]) -> Dict[str, Any]:
-        """
-        Regra 1 - Inviolabilidade Cronológica: Data de Óbito >= Data de Nascimento.
-        """
         if not data_nascimento or not data_obito:
             return {
                 "valido": False,
@@ -34,9 +31,7 @@ class DeathGuard:
 
     @staticmethod
     def validar_soberania_fontes(confianca_fonte_oficial: float, confianca_ocr: float, dados_divergem: bool) -> StatusConflito:
-        """
-        Regra 3 - Soberania de Fontes: OCR ruidoso (baixa confiança) não pode sobrepor base oficial.
-        """
+
         if dados_divergem and confianca_ocr < 0.75:
             # Em vez de apontar erro grave do cidadão, o sistema se abstém devido à incerteza da imagem
             return StatusConflito.INCONCLUSIVE
