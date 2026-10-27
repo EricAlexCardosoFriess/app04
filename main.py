@@ -22,7 +22,7 @@ app = FastAPI(
 
 @app.get("/", tags=["Healthcheck"])
 def healthcheck():
-    """Retorna o status de operacionalidade do motor de validação."""
+
     return {
         "status": "online",
         "modulo": "APP-04 - CrossCheck Registral",
@@ -31,7 +31,7 @@ def healthcheck():
 
 @app.get("/api/v1/sintetico/amostra", tags=["Dados Sintéticos"])
 def obter_amostra_sintetica(seed: int = 42):
-    """Gera um caso de teste sintético com anomalias controladas para demonstração da PoC."""
+
     amostras = GeradorDadosSinteticos.gerar_dataset(total_amostras=1, seed=seed)
     return amostras[0]
 
