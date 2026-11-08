@@ -2,6 +2,7 @@ from datetime import datetime, timedelta
 import random
 from typing import List, Dict, Any
 
+
 class GeradorDadosSinteticos:
 
     NIMES_PRIMEIROS = ["João", "Maria", "Pedro", "Ana", "Carlos", "Juliana", "Frederico", "Luiz"]
@@ -40,6 +41,13 @@ class GeradorDadosSinteticos:
             nome_pai = cls._nome_aleatorio()
             nome_mae = cls._nome_aleatorio()
             nome_declarante = cls._nome_aleatorio()
+
+            # Prevenção modular de colisão acidental de nomes nos cenários sem anomalia de filiação
+            if cenario_tipo in ["BASELINE", "OCR_LEVE", "DEATHGUARD_ANOMALIA"]:
+                while nome_pai == nome_declarante or nome_pai == nome_falecido:
+                    nome_pai = cls._nome_aleatorio()
+                while nome_mae == nome_declarante or nome_mae == nome_falecido:
+                    nome_mae = cls._nome_aleatorio()
 
             # Estrutura base do caso sintético
             caso = {
@@ -105,6 +113,7 @@ class GeradorDadosSinteticos:
             dataset.append(caso)
 
         return dataset
+
 
 if __name__ == "__main__":
     # Teste rápido do gerador

@@ -1,4 +1,5 @@
-from fastapi import FastAPI, HTTPException, status
+from fastapi import FastAPI, HTTPException, status, Depends, Security
+from fastapi.security import APIKeyHeader
 from datetime import datetime
 from typing import List, Dict, Any
 
@@ -14,35 +15,52 @@ from nucleo.death_guard import DeathGuard
 from nucleo.parent_guard import ParentGuard
 from gerador.dados_sinteticos import GeradorDadosSinteticos
 
+
+API_KEY_NAME = "X-API-Key"
+API_KEY_SECRET = "poc-ine5448-secret-key"
+
+api_key_header = APIKeyHeader(name=API_KEY_NAME, auto_error=False)
+
+
+def verificar_api_key(api_key: str = Security(api_key_header)):
+    if api_key != API_KEY_SECRET:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Acesso não autorizado: API Key inválida ou ausente no cabeçalho X-API-Key."
+        )
+    return api_key
+
+
 app = FastAPI(
     title="APP-04: CrossCheck Registral e Validadores Especializados",
-    description="API de validação multifuente e checagem contextual para pré-lavratura de assento de óbito.",
-    version="0.2.0"
+    description="API de validação multifonte e checagem contextual para pré-lavratura de assento de óbito.",
+    version="0.3.0"
 )
+
 
 @app.get("/", tags=["Healthcheck"])
 def healthcheck():
-
     return {
         "status": "online",
         "modulo": "APP-04 - CrossCheck Registral",
         "timestamp": datetime.now().isoformat()
     }
 
-@app.get("/api/v1/sintetico/amostra", tags=["Dados Sintéticos"])
-def obter_amostra_sintetica(seed: int = 42):
 
+@app.get("/api/v1/sintetico/amostra", tags=["Dados Sintéticos"], dependencies=[Depends(verificar_api_key)])
+def obter_amostra_sintetica(seed: int = 42):
     amostras = GeradorDadosSinteticos.gerar_dataset(total_amostras=1, seed=seed)
     return amostras[0]
+
 
 @app.post(
     "/api/v1/validar/assento",
     response_model=Dict[str, Any],
     status_code=status.HTTP_200_OK,
-    tags=["Pipeline de Validação"]
+    tags=["Pipeline de Validação"],
+    dependencies=[Depends(verificar_api_key)]
 )
 def validar_assento_obito(payload: RequisicaoAssentoObito):
-
     if not payload.atributos:
         raise HTTPException(
             status_code=400,
@@ -53,7 +71,6 @@ def validar_assento_obito(payload: RequisicaoAssentoObito):
     alertas_criticos: List[str] = []
     houve_inconclusivo: bool = False
 
-    # Dicionário auxiliar para mapear valores e aplicar validações contextuais
     valores_campos: Dict[str, str] = {}
     datas_campo: Dict[str, Any] = {}
 
@@ -63,27 +80,26 @@ def validar_assento_obito(payload: RequisicaoAssentoObito):
         score_sim = attr.score_similaridade
         explicacao = attr.explicacao
 
-        # Processamento individual das evidências do atributo
+        # Processamento das evidências individuais
         for ev in attr.evidencias:
             norm = TextNormalizer.normalizar(ev.valor_bruto)
             valores_campos[f"{campo_nome}_{ev.origem.value}"] = norm
 
-            # Captura de datas para validação do DeathGuard
             if "data" in campo_nome.lower():
                 try:
                     datas_campo[campo_nome] = datetime.fromisoformat(ev.valor_bruto)
                 except Exception:
                     pass
 
-        # Aplicação da Abstenção Calibrada e Soberania de Fontes
-        if score_sim < 0.90 and score_sim >= 0.60:
-            status_atributo = StatusConflito.INCONCLUSIVE
-            explicacao = "Zona de dúvida de similaridade (60% a 90%). Requer verificação do operador."
+        # HIERARQUIA DE DECISÃO DO ATRIBUTO:
+        # Se o atributo já vem como INCONCLUSIVE (baixa confiança no OCR/scanner),
+        # prioriza-se a Abstenção Calibrada e NÃO se gera alerta crítico textual.
+        if status_atributo == StatusConflito.INCONCLUSIVE:
             houve_inconclusivo = True
-        elif score_sim < 0.60:
+        elif score_sim < 0.60 and status_atributo != StatusConflito.COMPATIBLE:
             status_atributo = StatusConflito.DIVERGENT
-            explicacao = f"Divergência textual acentuada (similaridade: {score_sim*100:.1f}%)."
-            alertas_criticos.append(f"Divergência no campo '{campo_nome}'.")
+            explicacao = f"Divergência textual acentuada (similaridade: {score_sim * 100:.1f}%)."
+            alertas_criticos.append(f"Divergência textual grave no campo '{campo_nome}'.")
 
         relatorio_atributos.append({
             "campo": campo_nome,
@@ -92,7 +108,7 @@ def validar_assento_obito(payload: RequisicaoAssentoObito):
             "explicacao": explicacao
         })
 
-    # 1. Execução das regras do DeathGuard (Cronologia Vital)
+    # 1. Execução das regras do DeathGuard (Cronologia Vital - Erro Grave Real)
     if "data_nascimento" in datas_campo and "data_obito" in datas_campo:
         res_death = DeathGuard.validar_cronologia(
             data_nascimento=datas_campo["data_nascimento"],
@@ -101,7 +117,7 @@ def validar_assento_obito(payload: RequisicaoAssentoObito):
         if res_death["status"] == StatusConflito.DIVERGENT:
             alertas_criticos.append(res_death["mensagem"])
 
-    # 2. Execução das regras do ParentGuard (Inversão de Filiação)
+    # 2. Execução das regras do ParentGuard (Inversão de Filiação - Erro Grave Real)
     declarante = valores_campos.get("nome_declarante_DIGITADO_USUARIO", "")
     falecido = valores_campos.get("nome_falecido_DIGITADO_USUARIO", "")
     pai = valores_campos.get("nome_pai_DIGITADO_USUARIO", "")
@@ -117,7 +133,9 @@ def validar_assento_obito(payload: RequisicaoAssentoObito):
         if res_parent["inversao_detectada"]:
             alertas_criticos.append(res_parent["mensagem"])
 
-    # Determinação do parecer global para o QualityGate (REF-11)
+    # Consolidação final do Parecer Global para o QualityGate (REF-11)
+    # Erros críticos reais (cronologia/filiação) geram DIVERGENT.
+    # Ruídos de OCR/scanner geram INCONCLUSIVE (Abstenção Calibrada).
     if alertas_criticos:
         parecer_global = StatusConflito.DIVERGENT
     elif houve_inconclusivo:

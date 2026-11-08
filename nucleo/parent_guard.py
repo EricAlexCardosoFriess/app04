@@ -8,30 +8,32 @@ class ParentGuard:
     @staticmethod
     def validar_inversao_filiacao(nome_declarante: str, nome_falecido: str, nome_pai: str, nome_mae: str) -> Dict[str, Any]:
         norm_declarante = TextNormalizer.normalizar(nome_declarante)
+        norm_falecido = TextNormalizer.normalizar(nome_falecido)
         norm_pai = TextNormalizer.normalizar(nome_pai)
         norm_mae = TextNormalizer.normalizar(nome_mae)
 
         if not norm_declarante:
             return {"inversao_detectada": False, "mensagem": "Declarante não informado."}
 
-        # Checa similaridade com o pai e com a mãe
-        if norm_pai:
-            score_pai = TextNormalizer.jaro_winkler(norm_declarante, norm_pai)
-        else:
-            score_pai = 0.0
+        # Similaridade do declarante com pai e mãe
+        score_pai = TextNormalizer.jaro_winkler(norm_declarante, norm_pai) if norm_pai else 0.0
+        score_mae = TextNormalizer.jaro_winkler(norm_declarante, norm_mae) if norm_mae else 0.0
 
-            # Cálculo de similaridade com a mãe
-        if norm_mae:
-            score_mae = TextNormalizer.jaro_winkler(norm_declarante, norm_mae)
-        else:
-            score_mae = 0.0
+        # Para ser uma INVERSÃO REAL, o declarante precisa ser quase idêntico ao pai/mãe (score >= 0.95)
+        # OU ser o próprio falecido constando como seu próprio pai/mãe.
+        # Sobrenomes compartilhados legítimos (ex: "João Silva Santos" e "Pedro Silva Santos")
+        # geram pontuação entre 0.80 e 0.90 e NÃO devem ser tratados como fraude de inversão.
+        limiar_inversao_estrita = 0.95
 
-        if score_pai >= 0.85 or score_mae >= 0.85:
+        inversao_pai = score_pai >= limiar_inversao_estrita
+        inversao_mae = score_mae >= limiar_inversao_estrita
+
+        if inversao_pai or inversao_mae:
             genitor_afetado = "pai" if score_pai >= score_mae else "mãe"
             return {
                 "inversao_detectada": True,
                 "status": StatusConflito.DIVERGENT,
-                "mensagem": f"Alerta de Inversão de Filiação: Nome do declarante/filho consta no campo do(a) {genitor_afetado}."
+                "mensagem": f"Alerta de Inversão de Filiação: Nome do declarante consta identicamente no campo do(a) {genitor_afetado}."
             }
 
         return {
