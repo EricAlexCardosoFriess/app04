@@ -14,7 +14,8 @@ from nucleo.normalizador import TextNormalizer
 from nucleo.death_guard import DeathGuard
 from nucleo.parent_guard import ParentGuard
 from gerador.dados_sinteticos import GeradorDadosSinteticos
-
+from fastapi.responses import HTMLResponse
+from painel_visual import gerar_html_painel
 
 API_KEY_NAME = "X-API-Key"
 API_KEY_SECRET = "poc-ine5448-secret-key"
@@ -151,3 +152,8 @@ def validar_assento_obito(payload: RequisicaoAssentoObito):
         "detalhamento_atributos": relatorio_atributos,
         "timestamp_processamento": datetime.now().isoformat()
     }
+
+@app.get("/painel", response_class=HTMLResponse, tags=["Interface Visual"])
+def abrir_painel_revisao():
+    """Serve o painel visual lado a lado para triagem assistida (Human-in-the-Loop)."""
+    return gerar_html_painel()
