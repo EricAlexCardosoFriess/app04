@@ -1,6 +1,6 @@
 # APP-04 · CrossCheck Registral & Validadores Especializados
 
-Prova de Conceito (PoC) desenvolvida no âmbito da disciplina **INE5448 — Inteligência Artificial e Segurança** (Universidade Federal de Santa Catarina — UFSC), voltada à validação preventiva, explicável e auditável de assentos de óbito na etapa de pré-lavratura em serventias de Registro Civil das Pessoas Naturais (RCPN).
+Prova de Conceito (PoC) desenvolvida no âmbito da disciplina **INE5448 ** (Universidade Federal de Santa Catarina — UFSC), voltada à validação preventiva, explicável e auditável de assentos de óbito na etapa de pré-lavratura em serventias de Registro Civil das Pessoas Naturais (RCPN).
 
 ## Visão Geral da Solução
 
